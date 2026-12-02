@@ -109,12 +109,8 @@ public class OggExtractor implements Extractor {
         streamReader = new OpusReader(header.streamSerialNumber);
         return true;
       }
-      try {
-        input.skip((int) input.getPeekPosition());
-        header.skipToNextPage(input);
-      } catch (IOException e) {
-        return false;
-      }
+      // -- a sniff only peeks, the stream reader skips other streams' pages by serial number
+      input.advancePeekPosition(header.bodySize - length);
     }
 
     return false;

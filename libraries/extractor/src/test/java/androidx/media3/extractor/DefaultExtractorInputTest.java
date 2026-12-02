@@ -85,10 +85,10 @@ public class DefaultExtractorInputTest {
     input.advancePeekPosition(TEST_DATA.length - 1);
     int bytesRead = input.read(target, 0, TEST_DATA.length);
 
-    assertThat(bytesRead).isEqualTo(TEST_DATA.length - 1);
-    assertThat(input.getPosition()).isEqualTo(TEST_DATA.length - 1);
-    assertThat(Arrays.copyOf(TEST_DATA, TEST_DATA.length - 1))
-        .isEqualTo(Arrays.copyOf(target, TEST_DATA.length - 1));
+    // The peek read ahead to the end of the data.
+    assertThat(bytesRead).isEqualTo(TEST_DATA.length);
+    assertThat(input.getPosition()).isEqualTo(TEST_DATA.length);
+    assertThat(TEST_DATA).isEqualTo(target);
   }
 
   @Test
@@ -256,8 +256,9 @@ public class DefaultExtractorInputTest {
     input.advancePeekPosition(TEST_DATA.length - 1);
     int bytesSkipped = input.skip(TEST_DATA.length);
 
-    assertThat(bytesSkipped).isEqualTo(TEST_DATA.length - 1);
-    assertThat(input.getPosition()).isEqualTo(TEST_DATA.length - 1);
+    // The peek read ahead to the end of the data.
+    assertThat(bytesSkipped).isEqualTo(TEST_DATA.length);
+    assertThat(input.getPosition()).isEqualTo(TEST_DATA.length);
   }
 
   @Test
@@ -433,9 +434,9 @@ public class DefaultExtractorInputTest {
     input.resetPeekPosition();
     int bytesPeeked = input.peek(target, 0, TEST_DATA.length);
 
-    assertThat(bytesPeeked).isEqualTo(TEST_DATA.length - 1);
-    assertThat(Arrays.copyOf(TEST_DATA, TEST_DATA.length - 1))
-        .isEqualTo(Arrays.copyOf(target, TEST_DATA.length - 1));
+    // The first peek read ahead to the end of the data.
+    assertThat(bytesPeeked).isEqualTo(TEST_DATA.length);
+    assertThat(TEST_DATA).isEqualTo(target);
   }
 
   @Test

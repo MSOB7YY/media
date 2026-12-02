@@ -16,6 +16,7 @@
 package androidx.media3.extractor;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static java.lang.Math.max;
 import static java.lang.Math.min;
 
 import androidx.media3.common.C;
@@ -39,6 +40,9 @@ public final class DefaultExtractorInput implements ExtractorInput {
   private static final int PEEK_MIN_FREE_SPACE_AFTER_RESIZE = 64 * 1024;
   private static final int PEEK_MAX_FREE_SPACE = 512 * 1024;
   private static final int SCRATCH_SPACE_SIZE = 4096;
+
+  /** Peeks read this much from upstream at least, sniffers peek byte by byte. */
+  private static final int PEEK_READ_AHEAD_BYTES = 4096;
 
   private final byte[] scratchSpace;
   private final DataReader dataReader;
@@ -123,17 +127,18 @@ public final class DefaultExtractorInput implements ExtractorInput {
     int peekBufferRemainingBytes = peekBufferLength - peekBufferPosition;
     int bytesPeeked;
     if (peekBufferRemainingBytes == 0) {
-      bytesPeeked =
+      int bytesRead =
           readFromUpstream(
               peekBuffer,
               peekBufferPosition,
-              length,
+              getPeekReadLength(length),
               /* bytesAlreadyRead= */ 0,
               /* allowEndOfInput= */ true);
-      if (bytesPeeked == C.RESULT_END_OF_INPUT) {
+      if (bytesRead == C.RESULT_END_OF_INPUT) {
         return C.RESULT_END_OF_INPUT;
       }
-      peekBufferLength += bytesPeeked;
+      peekBufferLength += bytesRead;
+      bytesPeeked = min(length, bytesRead);
     } else {
       bytesPeeked = min(length, peekBufferRemainingBytes);
     }
@@ -161,9 +166,11 @@ public final class DefaultExtractorInput implements ExtractorInput {
   public boolean advancePeekPosition(int length, boolean allowEndOfInput) throws IOException {
     ensureSpaceForPeek(length);
     int bytesPeeked = peekBufferLength - peekBufferPosition;
+    int readLength = getPeekReadLength(length);
     while (bytesPeeked < length) {
       bytesPeeked =
-          readFromUpstream(peekBuffer, peekBufferPosition, length, bytesPeeked, allowEndOfInput);
+          readFromUpstream(
+              peekBuffer, peekBufferPosition, readLength, bytesPeeked, allowEndOfInput);
       if (bytesPeeked == C.RESULT_END_OF_INPUT) {
         return false;
       }
@@ -171,6 +178,14 @@ public final class DefaultExtractorInput implements ExtractorInput {
     }
     peekBufferPosition += length;
     return true;
+  }
+
+  /**
+   * Returns how much to read into the peek buffer at its peek position for a peek of {@code
+   * length}, at least {@code length} and never past the buffer's end.
+   */
+  private int getPeekReadLength(int length) {
+    return max(length, min(PEEK_READ_AHEAD_BYTES, peekBuffer.length - peekBufferPosition));
   }
 
   @Override
