@@ -2739,10 +2739,15 @@ import java.util.Objects;
     if (periodHolder == null) {
       return 0;
     }
-    if (!periodHolder.prepared || !renderers[rendererIndex].isReadingFromPeriod(periodHolder)) {
+    RendererHolder renderer = renderers[rendererIndex];
+    if (!periodHolder.prepared || !renderer.isReadingFromPeriod(periodHolder)) {
       return periodHolder.getRendererOffset();
     }
-    return renderers[rendererIndex].getReadingPositionUs(periodHolder);
+    // No-sample renderers report end of source, any duration change would wrongly re-seek.
+    if (renderer.getTrackType() == C.TRACK_TYPE_NONE) {
+      return periodHolder.getRendererOffset();
+    }
+    return renderer.getReadingPositionUs(periodHolder);
   }
 
   private void updatePeriods() throws ExoPlaybackException {

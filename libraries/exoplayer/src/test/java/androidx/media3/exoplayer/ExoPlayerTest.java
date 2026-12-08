@@ -3669,6 +3669,67 @@ public final class ExoPlayerTest {
   }
 
   @Test
+  public void timelineUpdate_playingPeriodDurationChangeWithNoSampleRenderer_keepsRenderers()
+      throws Exception {
+    long durationUs = 10_000_000;
+    long sampleIntervalUs = 100_000;
+    Timeline timeline =
+        new FakeTimeline(
+            new TimelineWindowDefinition.Builder()
+                .setDurationUs(durationUs)
+                .setWindowPositionInFirstPeriodUs(0)
+                .build());
+    Timeline shorterTimeline =
+        new FakeTimeline(
+            new TimelineWindowDefinition.Builder()
+                .setDurationUs(durationUs - 50_000)
+                .setWindowPositionInFirstPeriodUs(0)
+                .build());
+    FakeMediaSource mediaSource =
+        new FakeMediaSource.Builder()
+            .setTimeline(timeline)
+            .setFormats(ExoPlayerTestRunner.AUDIO_FORMAT)
+            .setTrackDataFactory(
+                (format, mediaPeriodId) -> {
+                  ImmutableList.Builder<FakeSampleStreamItem> samples = ImmutableList.builder();
+                  for (long timeUs = 0; timeUs < durationUs; timeUs += sampleIntervalUs) {
+                    samples.add(oneByteSample(timeUs, C.BUFFER_FLAG_KEY_FRAME));
+                  }
+                  samples.add(END_OF_STREAM_ITEM);
+                  return samples.build();
+                })
+            .build();
+    FakeRenderer audioRenderer = new FakeRenderer(C.TRACK_TYPE_AUDIO);
+    NoSampleRenderer noSampleRenderer =
+        new NoSampleRenderer() {
+          @Override
+          public String getName() {
+            return "NoSampleRenderer";
+          }
+
+          @Override
+          public void render(long positionUs, long elapsedRealtimeUs) {}
+        };
+    ExoPlayer player =
+        parameterizeTestExoPlayerBuilder(
+                new TestExoPlayerBuilder(context).setRenderers(audioRenderer, noSampleRenderer))
+            .build();
+    player.setMediaSource(mediaSource);
+    player.prepare();
+    play(player).untilPositionAtLeast(2_000);
+    int enabledCountBeforeUpdate = audioRenderer.enabledCount;
+    int positionResetCountBeforeUpdate = audioRenderer.positionResetCount;
+
+    mediaSource.setNewSourceInfo(shorterTimeline);
+    advance(player).untilTimelineChanges();
+    play(player).untilState(Player.STATE_ENDED);
+
+    assertThat(audioRenderer.enabledCount).isEqualTo(enabledCountBeforeUpdate);
+    assertThat(audioRenderer.positionResetCount).isEqualTo(positionResetCountBeforeUpdate);
+    player.release();
+  }
+
+  @Test
   public void timelineUpdateDropsPrebufferedPeriods() throws Exception {
     Timeline timeline1 =
         new FakeTimeline(
